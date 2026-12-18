@@ -231,15 +231,13 @@
   <button class="zoom-btn" id="zoom-out">-</button>
 </div>
 
-<div id="win-banner">[Class2] Effortless (1.00e10 Skill) 달성! 첫 지수 ^1.01 해금 완료.</div>
+<div id="win-banner">[Class2] Effortless (10.00B Skill) 달성! 첫 지수 ^1.01 해금 완료.</div>
 
 <script>
 (() => {
   const IMG_DIR = './';
 
   // 계산 순서: ((Base) * (Multi)) ^ (Expo), 기본값 Base=0, Multi=1, Expo=1
-  // Starter(d10) 이전: 단순 업글
-  // Starter(d10) 이후: 우측 Time Upgrade Board 갈래 + Time 소모 업글 + 완만한 후반 비용 곡선
   const NODES = [
     // --- PRE-STARTER (단순 업글) ---
     { id: 'd1',  rank: 1,  tag: '-15',     name: 'Joyful',          img: 'joyful.png', type: 'BASE',  currency: 'skill', cost: 0,        color: '#a3e635', x: 1200, y: 145, req: [],            desc: '단순 Base 추가', formula: c => `Base +0.7 = +${fmt(c.joyfulBonus)}` },
@@ -262,7 +260,7 @@
     { id: 'tb4', tag: 'TB-4',    name: 'Board Synergy',   img: null, type: 'SYN',  currency: 'time', cost: 2400,   color: '#7dd3fc', x: 2140, y: 1780, req: ['tb2','tb3'],desc: 'Time Board 수 비례', formula: c => `1.25^TB = ×${fmt(c.tb4Mult)}` },
     { id: 'tb5', tag: 'TB-5',    name: 'Temporal Core',   img: null, type: 'TIME', currency: 'time', cost: 18000,  color: '#bae6fd', x: 1990, y: 2060, req: ['tb4'],      desc: 'T/s & 후반 Multi 증폭', formula: () => `T/s×3, Multi×2.4` },
 
-    // --- POST-STARTER MAIN TREE (완만한 비용 곡선 + 일부 Time 소모) ---
+    // --- POST-STARTER MAIN TREE ---
     { id: 'd11', rank: 11, tag: '-9.5',    name: 'Cakewalk',        img: 'CakeWalk.webp', type: 'SYN', currency: 'skill', cost: 4200, color: '#60a5fa', x: 1020, y: 1165, req: ['d10'], desc: 'Joyful 연동 & Time', formula: () => `Joyful×3.5, T/s×1.35` },
     { id: 'd12', rank: 12, tag: '-9',      name: 'Sweet',           img: 'Sweet_%28New%29.webp', type: 'TIME', currency: 'time', cost: 45, color: '#fde047', x: 1380, y: 1165, req: ['d10'], desc: 'Time 소모! T 비례 Base', formula: c => `15+24·log10(T+1) = +${fmt(c.sweetBonus)}` },
     { id: 'd13', rank: 13, tag: '-8.66',   name: 'Sugary',          img: 'Sugary_%28New%29.webp', type: 'MULTI', currency: 'skill', cost: 15000, color: '#facc15', x: 930, y: 1325, req: ['d11'], desc: '구매 업글 수 Multi', formula: c => `1+0.12·N = ×${fmt(c.sugaryMult)}` },
@@ -308,21 +306,29 @@
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (_) {}
   }
 
+  const SUFFIXES = ['', 'k', 'M', 'B', 'T', 'Qa', 'Qt', 'Sx', 'Sp', 'Oc', 'No', 'De'];
+
   function fmt(n) {
+    if (!Number.isFinite(n)) return 'Infinity';
     if (n === 0) return '0';
-    if (n < 10) return n.toFixed(2);
-    if (n < 1000) return n.toFixed(1).replace(/\.0$/, '');
-    if (n < 1e6) return Math.floor(n).toLocaleString();
-    return n.toExponential(2).replace('+', '');
+    const abs = Math.abs(n);
+    if (abs < 10) return n.toFixed(2);
+    if (abs < 1000) return n.toFixed(1).replace(/\.0$/, '');
+    if (abs >= 1e36) return n.toExponential(2).replace('+', '');
+    const tier = Math.floor(Math.log10(abs) / 3);
+    const suffix = SUFFIXES[tier];
+    const scaled = n / Math.pow(10, tier * 3);
+    if (scaled >= 100) return scaled.toFixed(0) + suffix;
+    if (scaled >= 10) return scaled.toFixed(1).replace(/\.0$/, '') + suffix;
+    return scaled.toFixed(2).replace(/\.00$/, '') + suffix;
   }
 
   function fmtPct(n) {
     if (n === 0) return '0.00%';
-    if (n < 1000) return n.toFixed(2) + '%';
-    if (n < 1e6) return Math.floor(n).toLocaleString() + '%';
-    return n.toExponential(2).replace('+', '') + '%';
+    return fmt(n) + '%';
   }
 
+  // 가장 어려운 난이도 rank === 1 일 때 100%
   function calcAvgSkillPct() {
     let highestNode = null;
     for (const n of NODES) {
@@ -332,7 +338,7 @@
     }
     if (!highestNode) return { pct: 0, name: '없음', rank: 0 };
     const ratio = 2 * Math.pow(16, 1 / 11);
-    const pct = Math.pow(ratio, highestNode.rank - 1);
+    const pct = 100 * Math.pow(ratio, highestNode.rank - 1);
     return { pct, name: highestNode.name, rank: highestNode.rank };
   }
 
@@ -343,7 +349,6 @@
     const logS = Math.log10(Math.max(1, state.skill) + 1);
     const logT = Math.log10(Math.max(1, state.time) + 1);
 
-    // Time 생성량 (Starter 해금 후)
     const flowerTimeMult = 1 + logS * 0.3;
     const delightTimeMult = Math.pow(1.08, count);
     let timeRate = 0;
@@ -384,7 +389,7 @@
     if (b.d22) base += tutBonus;
     if (b.d30) base += 350;
 
-    // 2. MULTI (×) — 기본 1
+    // 2. MULTI (×)
     let multi = 1;
     if (b.d3)  multi *= 1.35;
     if (b.d5)  multi *= 1.45;
@@ -405,7 +410,7 @@
     if (b.d31) multi *= 2.8;
     if (b.d32) multi *= 2.4;
 
-    // 3. EXPO (^) — 기본 1, 첫 Expo(+0.01)는 [Class2] Effortless(d33)
+    // 3. EXPO (^)
     let expo = 1;
     if (b.d33) expo += 0.01;
 
